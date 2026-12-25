@@ -134,7 +134,9 @@ class DriverBot(Player):
             return is_big or big_remaining == 0
         if is_big:
             # Early big prize: randomize whether to capture now or maintain the driver seat.
-            p = 0.30 - 0.15 * passive_factor
+            p = 0.45 - 0.15 * passive_factor
+            if is_driver:
+                p += 0.40  # keep driver seat: play aggressively while retaining it
             if not is_driver:
                 p += 0.20
             if big_remaining <= 2:
@@ -161,6 +163,8 @@ class DriverBot(Player):
         my_highest = hand_ranks[-1]
         opp_ranks = self._opp_remaining_ranks()
         op_highest = max(opp_ranks) if opp_ranks else 0
+        opp_used = [r for r in range(1, 14) if r not in opp_ranks]
+        opp_max_used = max(opp_used) if opp_used else 0
         is_driver = my_highest > op_highest
 
         remaining_ranks = context.get("remaining_prize_ranks") or [prize.rank]
@@ -209,11 +213,14 @@ class DriverBot(Player):
             beaters = [r for r in hand_ranks if r > prize.rank]
             chosen = None
             if is_driver:
-                # Spend only if we keep the driver seat.
+                # Spend only if we keep the driver seat, unless the prize is
+                # big enough to risk it (bigger than opp's highest used card).
                 for b in beaters:
                     if keeps_driver(b):
                         chosen = b
                         break
+                if chosen is None and beaters and (prize_value + carryover) > opp_max_used:
+                    chosen = beaters[0]
             else:
                 # Not driver: use middle cards freely to win points.
                 if beaters:
