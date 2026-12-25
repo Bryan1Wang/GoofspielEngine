@@ -185,12 +185,25 @@ class DriverBot(Player):
         contest = self._should_contest(is_big, big_remaining, remaining_points, prize_value,
                                       is_driver, prize.rank, passive_factor)
 
-        # A-5 on A-5 only: never burn a high card on a low prize.
+        # Low prizes: don't burn an A-5 (save them for the worst remaining
+        # 6+ prizes). Play a higher card to win/carry the tie, else concede.
         if prize.rank <= 5:
-            low_cards = [r for r in hand_ranks if r <= 5]
-            if low_cards:
-                return self._find(hand, low_cards[0])
-            return self._find(hand, hand_ranks[0])
+            if contest:
+                beaters = [r for r in hand_ranks if r > prize.rank]
+                chosen = None
+                if is_driver:
+                    for b in beaters:
+                        if keeps_driver(b):
+                            chosen = b
+                            break
+                else:
+                    if beaters:
+                        chosen = beaters[0]
+                if chosen is not None:
+                    return self._find(hand, chosen)
+                if prize.rank in hand_ranks and (not is_driver or keeps_driver(prize.rank)):
+                    return self._find(hand, prize.rank)
+            return self._find(hand, lowest_six_plus())
 
         if contest:
             beaters = [r for r in hand_ranks if r > prize.rank]

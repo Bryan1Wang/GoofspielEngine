@@ -443,8 +443,8 @@ function render(){
   document.getElementById('scoreCpu').textContent = state.scoreCpu;
   document.getElementById('engineMode').checked = state.engineMode;
 
-  document.getElementById('scoreNameYou').textContent = state.engineMode ? 'This Engine' : 'You';
-  document.getElementById('scoreNameCpu').textContent = state.engineMode ? 'Brother Engine' : 'The Driver';
+  document.getElementById('scoreNameYou').textContent = state.engineMode ? 'Brother Engine' : 'You';
+  document.getElementById('scoreNameCpu').textContent = state.engineMode ? 'This Engine' : 'The Driver';
   document.getElementById('cpuLabel').textContent = state.engineMode ? 'This Engine (Diamonds)' : 'The Driver (Diamonds)';
   document.getElementById('yourLabel').textContent = state.engineMode ? 'Brother Engine (Hearts)' : 'Your Hand (Hearts)';
 
