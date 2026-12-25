@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Goofspiel — Game of Pure Strategy</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 24px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 { margin: 0 0 8px 0; font-size: 1.5rem; letter-spacing: -0.5px; }
+  .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 24px; }
+
+  .card {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 72px;
+    border-radius: 8px;
+    border: 2px solid #334155;
+    background: #ffffff;
+    color: #000;
+    font-weight: 700;
+    font-size: 1.1rem;
+    user-select: none;
+    cursor: pointer;
+    transition: transform .12s, box-shadow .12s, border-color .12s, background .15s, color .15s, filter .15s;
+  }
+  .card.red { color: #dc2626; }
+  .card.black { color: #111827; }
+  .card:hover:not(.disabled):not(.played):not(.engine-pick) { transform: translateY(-3px); border-color: #38bdf8; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .card.selected { border-color: #22d3ee; box-shadow: 0 0 0 4px rgba(34,211,238,.35); }
+  .card.disabled { opacity: .5; cursor: not-allowed; }
+  .card.engine-pick {
+    border-style: dashed;
+    border-color: #64748b;
+    background: #1e293b;
+    color: #94a3b8;
+    cursor: pointer;
+  }
+  .card.engine-pick:hover { border-color: #22d3ee; color: #22d3ee; background: #0f172a; }
+  .card.engine-pick.selected { background: #22d3ee; color: #000; border-color: #22d3ee; }
+  .card.played {
+    cursor: default;
+    filter: grayscale(.35);
+    opacity: .9;
+  }
+  .card.played.won { background: #16a34a; color: #fff; border-color: #15803d; filter: none; }
+  .card.played.lost { background: #dc2626; color: #fff; border-color: #b91c1c; filter: none; }
+  .card.played.tie { background: #f59e0b; color: #fff; border-color: #d97706; filter: none; }
+  .card.current { border-color: #f59e0b; background: #fbbf24; color: #000; box-shadow: 0 0 0 4px rgba(251,191,36,.45); }
+  .card.small { width: 42px; height: 58px; font-size: 0.9rem; }
+
+  .row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .wrap { flex-wrap: wrap; justify-content: center; }
+
+  .panel {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    padding: 22px;
+    max-width: 920px;
+    width: 100%;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  }
+
+  .player-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .player-label {
+    font-size: 0.8rem; color: #94a3b8; text-transform: uppercase;
+    letter-spacing: .06em; font-weight: 600;
+  }
+
+  .prize-area {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 16px 0;
+  }
+  .prize-label { color: #94a3b8; font-size: 0.8rem; text-transform: uppercase; letter-spacing: .06em; }
+
+  .scoreboard {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 18px;
+    justify-content: space-between;
+  }
+  .score {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 10px 14px;
+    text-align: center;
+    min-width: 110px;
+  }
+  .score .name { font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+  .score .value { font-size: 1.5rem; font-weight: 700; }
+  .score.me .value { color: #22d3ee; }
+  .score.cpu .value { color: #f472b6; }
+
+  .hand {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin: 10px 0;
+    flex-wrap: wrap;
+  }
+
+  .prize-pool {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 10px 0;
+    padding: 10px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    font-size: 0.85rem;
+    color: #cbd5e1;
+  }
+  .toggle input { accent-color: #22d3ee; }
+
+  .btn {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .btn:hover { background: #3b82f6; }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn.ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+  .btn.ghost:hover { background: #334155; }
+  .btn-row { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+
+  .status {
+    text-align: center;
+    font-size: 0.85rem;
+    color: #94a3b8;
+    margin: 2px 0 12px;
+    min-height: 1.2em;
+  }
+  .round-result {
+    margin: 12px 0;
+    padding: 12px;
+    border-radius: 10px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    font-size: 0.9rem;
+    text-align: center;
+    color: #cbd5e1;
+  }
+  .round-result:empty { display: none; }
+
+  .log {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    height: 150px;
+    overflow-y: auto;
+    padding: 12px;
+    font-size: 0.85rem;
+    color: #cbd5e1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    margin-top: 16px;
+  }
+  .log .entry { margin: 4px 0; padding: 2px 4px; border-radius: 4px; }
+  .log .entry.tie { background: rgba(234,179,8,.2); }
+  .log .entry.win-me { color: #22d3ee; }
+  .log .entry.win-cpu { color: #f472b6; }
+  .log .entry.carry { color: #fbbf24; font-weight: 700; }
+
+  .history-wrap {
+    margin-top: 24px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #0f172a;
+    width: 100%;
+    overflow: auto;
+  }
+  .history-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .history-table th {
+    background: #1e293b;
+    color: #94a3b8;
+    text-align: left;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    border-bottom: 1px solid #334155;
+    white-space: nowrap;
+  }
+  .history-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #1e293b;
+    color: #cbd5e1;
+  }
+  .history-table tr:last-child td { border-bottom: none; }
+  .history-table tr:hover { background: rgba(37,99,235,.08); }
+  .res-won { color: #22d3ee; font-weight: 700; }
+  .res-lost { color: #f472b6; font-weight: 700; }
+  .res-tie { color: #fbbf24; font-weight: 700; }
+
+  .hidden { display: none !important; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,.85);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50;
+  }
+  .modal {
+    background: #1e293b; border: 1px solid #334155; border-radius: 14px;
+    padding: 28px; text-align: center; max-width: 440px; width: 90%;
+  }
+  .modal h2 { margin-top: 0; font-size: 1.4rem; }
+  .modal p { color: #94a3b8; margin: 10px 0 18px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.8rem; border-radius: 6px; padding: 2px 8px;
+    border: 1px solid #475569; color: #94a3b8;
+  }
+</style>
+</head>
+<body>
+
+<h1>Goofspiel</h1>
+<p class="subtitle">Game of Pure Strategy — bid cards to win prizes. Highest bid wins the prize. Ties carry over (jackpot) unless it's the last round.</p>
+
+<div class="panel">
+  <div class="scoreboard">
+    <div class="score me"><div class="name" id="scoreNameYou">You</div><div class="value" id="scoreYou">0</div></div>
+    <div class="score cpu"><div class="name" id="scoreNameCpu">The Driver</div><div class="value" id="scoreCpu">0</div></div>
+  </div>
+
+  <div class="toggle">
+    <input type="checkbox" id="engineMode">
+    <label for="engineMode">Engine Mode — pick a prize, submit, let the engine choose, then enter your brother engine's bid (simulate vs brother's engine)</label>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="player-zone">
+    <div class="player-label" id="cpuLabel">The Driver (Diamonds)</div>
+    <div class="hand" id="handCpu"></div>
+  </div>
+
+  <div class="prize-area wrap" id="prizeArea">
+    <span class="prize-label">Prize (Clubs)</span>
+    <div class="card current" id="prizeCard" style="font-size:1.7rem;width:78px;height:108px;">?</div>
+    <span class="prize-label" id="carryLabel" style="display:none">+carryover</span>
+  </div>
+  <div class="prize-label" style="text-align:center;width:100%;margin-bottom:4px;">All Prize Cards</div>
+  <div class="prize-pool" id="prizePool"></div>
+
+  <div class="player-zone">
+    <div class="player-label" id="yourLabel">Your Hand (Hearts)</div>
+    <div class="hand" id="hand"></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn" id="btnSubmit" disabled>Submit Prize</button>
+    <button class="btn ghost" id="btnNewGame">New Game</button>
+  </div>
+
+  <div class="round-result" id="roundResult"></div>
+
+  <div class="log" id="log"></div>
+
+  <div class="history-wrap">
+    <table class="history-table">
+      <thead>
+        <tr>
+          <th>Round</th>
+          <th>Prize</th>
+          <th>Your Bid</th>
+          <th>Bot Bid</th>
+          <th>Result</th>
+          <th>Value</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overlay">
+  <div class="modal">
+    <h2 id="modalTitle">Game Over</h2>
+    <p id="modalBody"></p>
+    <div class="chip" id="modalChip"></div>
+    <div class="btn-row" style="justify-content:center">
+      <button class="btn" id="btnPlayAgain">Play Again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUITS = { C: '\u2663', D: '\u2666', H: '\u2665', S: '\u2660' };
+const RANK_NAMES = { 1:'A', 2:'2', 3:'3', 4:'4', 5:'5', 6:'6', 7:'7', 8:'8', 9:'9', 10:'10', 11:'J', 12:'Q', 13:'K' };
+
+const PRIZE_SUIT = 'C';
+const CPU_SUIT = 'D';
+const YOUR_SUIT = 'H';
+
+function cardStr(rank, suit){ return RANK_NAMES[rank] + SUITS[suit]; }
+function cardValue(rank){ return rank; }
+function cardClass(suit){ return (suit==='H'||suit==='D') ? 'red' : 'black'; }
+
+// ---------- Game state ----------
+let state = null;
+
+function newGame(){
+  const prizes = [];
+  for(let r=1; r<=13; r++) prizes.push({rank:r, suit:PRIZE_SUIT, status:'remaining'});
+
+  const remaining = prizes.slice();
+  remaining.sort(()=>Math.random()-0.5);
+
+  const bidCards = [];
+  for(let r=1; r<=13; r++) bidCards.push({rank:r, suit:YOUR_SUIT, played:false, result:null});
+
+  const cpuBidCards = [];
+  for(let r=1; r<=13; r++) cpuBidCards.push({rank:r, suit:CPU_SUIT, played:false, result:null});
+
+  state = {
+    prizePool: prizes,
+    remainingPrizes: remaining,
+    currentPrize: null,
+    engineMode: false,
+    handYou: bidCards,
+    handCpu: cpuBidCards,
+    scoreYou: 0,
+    scoreCpu: 0,
+    round: 0,
+    carryover: 0,
+    results: [],
+    finished: false,
+    pendingTieEntries: [],
+    selectedPrize: null,
+    engineCard: null,
+    brotherIndex: null,
+    enginePhase: 'select',
+    lastResult: null,
+  };
+  state.engineMode = document.getElementById('engineMode').checked;
+  document.getElementById('log').innerHTML = '';
+  setCurrentPrize();
+  render();
+}
+
+function setCurrentPrize(){
+  if(state.remainingPrizes.length === 0){
+    state.currentPrize = null;
+    return;
+  }
+  if(state.engineMode){
+    // Engine mode requires explicit prize selection; never auto-pick.
+    if(state.currentPrize && state.currentPrize.status === 'current'){
+      // Keep a already-confirmed prize when toggling back into engine mode.
+    } else {
+      state.currentPrize = null;
+      state.selectedPrize = null;
+      state.engineCard = null;
+      state.brotherIndex = null;
+      state.enginePhase = 'select';
+    }
+  } else {
+    if(!state.currentPrize || state.currentPrize.status !== 'current'){
+      state.currentPrize = state.remainingPrizes.shift();
+    }
+  }
+  updatePrizeStatuses();
+}
+
+function updatePrizeStatuses(){
+  state.prizePool.forEach(c=>{
+    if(c === state.currentPrize) c.status = 'current';
+    else if(c.status !== 'played') c.status = 'remaining';
+  });
+}
+
+function log(msg, cls=''){
+  const el = document.getElementById('log');
+  const div = document.createElement('div');
+  div.className = 'entry ' + cls;
+  div.textContent = msg;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderCard(card){
+  const el = document.createElement('div');
+  el.className = 'card ' + cardClass(card.suit);
+  el.textContent = cardStr(card.rank, card.suit);
+  if(card.played){
+    el.classList.add('played');
+    if(card.result === 'won') el.classList.add('won');
+    if(card.result === 'lost') el.classList.add('lost');
+    if(card.result === 'tie') el.classList.add('tie');
+    el.style.cursor = 'default';
+  } else if(card.suit === YOUR_SUIT){
+    el.style.cursor = 'pointer';
+  } else {
+    el.style.cursor = 'default';
+  }
+  return el;
+}
+
+function render(){
+  if(!state) return;
+  document.getElementById('scoreYou').textContent = state.scoreYou;
+  document.getElementById('scoreCpu').textContent = state.scoreCpu;
+  document.getElementById('engineMode').checked = state.engineMode;
+
+  document.getElementById('scoreNameYou').textContent = state.engineMode ? 'This Engine' : 'You';
+  document.getElementById('scoreNameCpu').textContent = state.engineMode ? 'Brother Engine' : 'The Driver';
+  document.getElementById('cpuLabel').textContent = state.engineMode ? 'This Engine (Diamonds)' : 'The Driver (Diamonds)';
+  document.getElementById('yourLabel').textContent = state.engineMode ? 'Brother Engine (Hearts)' : 'Your Hand (Hearts)';
+
+  // Your hand
+  const handEl = document.getElementById('hand');
+  handEl.innerHTML = '';
+  state.handYou.forEach((c, i)=>{
+    const card = renderCard(c);
+    if(!c.played){
+      card.dataset.index = i;
+      if(state.engineMode){
+        if(state.enginePhase === 'brother'){
+          if(state.brotherIndex === i) card.classList.add('selected');
+          card.onclick = ()=> selectBrotherCard(i);
+        }
+      } else {
+        card.onclick = ()=>{
+          selectCard(i);
+          playRound();
+        };
+      }
+    }
+    handEl.appendChild(card);
+  });
+
+  // CPU hand
+  const cpuEl = document.getElementById('handCpu');
+  cpuEl.innerHTML = '';
+  state.handCpu.forEach((c)=>{
+    const card = renderCard(c);
+    if(state.engineMode && state.engineCard && !c.played && c.rank === state.engineCard.rank && c.suit === CPU_SUIT){
+      card.classList.add('engine-pick');
+      card.style.cursor = 'default';
+    }
+    cpuEl.appendChild(card);
+  });
+
+  // Prize pool — sorted ascending by rank
+  const poolEl = document.getElementById('prizePool');
+  poolEl.innerHTML = '';
+  [...state.prizePool].sort((a,b)=> a.rank - b.rank).forEach((c)=>{
+    let cls = 'card ' + cardClass(c.suit);
+    let handler = null;
+    if(c.status === 'played'){
+      if(c.result === 'won') cls += ' played won';
+      else if(c.result === 'lost') cls += ' played lost';
+      else if(c.result === 'tie') cls += ' played tie';
+    } else if(c.status === 'current'){
+      cls += ' current';
+    } else {
+      if(state.engineMode && state.enginePhase === 'select' && !state.currentPrize){
+        cls += ' engine-pick';
+        if(state.selectedPrize === c) cls += ' selected';
+        handler = ()=> selectEnginePrize(c);
+      } else {
+        cls += ' disabled';
+      }
+    }
+    const card = document.createElement('div');
+    card.textContent = cardStr(c.rank, c.suit);
+    card.className = cls;
+    if(handler) card.onclick = handler;
+    poolEl.appendChild(card);
+  });
+
+  const prizeCard = document.getElementById('prizeCard');
+  const carryLabel = document.getElementById('carryLabel');
+
+  if(state.finished){
+    prizeCard.textContent = '—';
+    carryLabel.style.display = 'none';
+    renderHistory();
+    updateSubmitButton();
+    renderStatus();
+    renderRoundResult();
+    return;
+  }
+
+  const prize = state.currentPrize || (state.engineMode ? state.selectedPrize : null);
+  if(prize){
+    prizeCard.textContent = cardStr(prize.rank, prize.suit);
+    prizeCard.className = 'card current ' + cardClass(prize.suit);
+  } else {
+    prizeCard.textContent = state.engineMode ? 'pick' : '—';
+    prizeCard.className = 'card';
+  }
+  prizeCard.style.fontSize = '1.7rem';
+  prizeCard.style.width = '78px';
+  prizeCard.style.height = '108px';
+
+  if(state.carryover > 0){
+    carryLabel.style.display = 'inline';
+    carryLabel.textContent = `+ ${state.carryover} carried`;
+  } else {
+    carryLabel.style.display = 'none';
+  }
+
+  document.getElementById('hand').querySelectorAll('.card:not(.played)').forEach(c=>c.classList.remove('selected'));
+  renderHistory();
+  updateSubmitButton();
+  renderStatus();
+  renderRoundResult();
+}
+
+function updateSubmitButton(){
+  const btn = document.getElementById('btnSubmit');
+  if(!state.engineMode || state.finished || state.enginePhase !== 'select'){
+    btn.classList.add('hidden');
+    return;
+  }
+  btn.classList.remove('hidden');
+  btn.disabled = !state.selectedPrize;
+  btn.textContent = 'Submit Prize';
+}
+
+function renderStatus(){
+  const el = document.getElementById('status');
+  if(!state) return;
+  if(state.finished){
+    el.textContent = 'Game over.';
+    return;
+  }
+  if(state.engineMode){
+    if(state.enginePhase === 'select'){
+      el.textContent = state.selectedPrize
+        ? `Prize selected: ${cardStr(state.selectedPrize.rank, PRIZE_SUIT)}. Click Submit Prize to let the engine choose.`
+        : 'Select a prize card, then click Submit Prize.';
+    } else if(state.enginePhase === 'brother'){
+      el.textContent = `Engine picked ${cardStr(state.engineCard.rank, CPU_SUIT)}. Now click your brother engine's bid (Hearts) to play.`;
+    }
+  } else {
+    el.textContent = 'Pick a card from your hand to play.';
+  }
+}
+
+function renderRoundResult(){
+  const el = document.getElementById('roundResult');
+  if(!state || !state.lastResult){
+    el.textContent = '';
+    el.className = 'round-result';
+    return;
+  }
+  const r = state.lastResult;
+  let outcome;
+  if(r.result === 'won') outcome = `${r.youLabel} wins +${r.totalValue}`;
+  else if(r.result === 'lost') outcome = `${r.cpuLabel} wins +${r.totalValue}`;
+  else if(state.carryover > 0) outcome = 'Tie — prize carried over';
+  else outcome = 'Tie — prize discarded';
+  el.textContent = `Round ${r.round}: ${cardStr(r.prize.rank, r.prize.suit)} — ${r.youLabel} ${cardStr(r.yourCard.rank, r.yourCard.suit)} vs ${r.cpuLabel} ${cardStr(r.cpuCard.rank, r.cpuCard.suit)} — ${outcome}`;
+  el.className = 'round-result';
+}
+
+let selectedIndex = null;
+function selectCard(i){
+  if(state.finished) return;
+  selectedIndex = i;
+  document.getElementById('hand').querySelectorAll('.card:not(.played)').forEach((c, idx)=>{
+    c.classList.toggle('selected', idx === i);
+  });
+}
+
+function selectEnginePrize(card){
+  if(!state.engineMode || state.finished) return;
+  if(state.enginePhase !== 'select') return;
+  if(card.status !== 'remaining') return;
+  if(state.currentPrize) return;
+  state.selectedPrize = card;
+  render();
+}
+
+function selectBrotherCard(i){
+  if(!state.engineMode || state.finished) return;
+  if(state.enginePhase !== 'brother') return;
+  if(state.handYou[i].played) return;
+  state.brotherIndex = i;
+  playRound();
+}
+
+function submitPrize(){
+  if(!state.engineMode || state.finished) return;
+  if(state.enginePhase !== 'select') return;
+  if(!state.selectedPrize) return;
+  const prize = state.selectedPrize;
+  state.selectedPrize = null;
+  state.remainingPrizes = state.remainingPrizes.filter(c=> c !== prize);
+  state.currentPrize = prize;
+  state.engineCard = driverBid(prize);
+  state.brotherIndex = null;
+  state.enginePhase = 'brother';
+  updatePrizeStatuses();
+  log(`Engine picked ${cardStr(state.engineCard.rank, CPU_SUIT)}.`, 'carry');
+  render();
+}
+
+function opponentRemainingRanks(){
+  const played = new Set(state.handYou.filter(c=>c.played).map(c=>c.rank));
+  const ranks = [];
+  for(let r=1;r<=13;r++) if(!played.has(r)) ranks.push(r);
+  return ranks;
+}
+
+function driverBid(prize){
+  const unplayed = state.handCpu.filter(c=>!c.played);
+  if(unplayed.length === 0) return null;
+  const myRanks = unplayed.map(c=>c.rank).sort((a,b)=>a-b);
+  const opRanks = opponentRemainingRanks();
+  const myHighest = myRanks[myRanks.length-1];
+  const opHighest = opRanks.length ? opRanks[opRanks.length-1] : 0;
+  const isDriver = myHighest > opHighest;
+
+  const remainingPrizes = state.prizePool.filter(c=>c.status !== 'played');
+  const remainingPoints = remainingPrizes.reduce((s,c)=>s+c.rank,0) + state.carryover;
+  const highRemaining = remainingPrizes.filter(c=>c.rank >= 11).reduce((s,c)=>s+c.rank,0) + state.carryover;
+  const totalHighPoints = 36; // 11+12+13
+  const bigRemaining = remainingPrizes.filter(c=>c.rank >= 11).length;
+  const prizeValue = prize.rank + state.carryover;
+  const isBig = prize.rank >= 11;
+  const late = remainingPoints <= 50;
+  const share = remainingPoints > 0 ? prizeValue / remainingPoints : 0;
+  const passiveFactor = totalHighPoints > 0 ? highRemaining / totalHighPoints : 0;
+
+  const rng = ()=>Math.random();
+
+  // A-5 on A-5 only: never burn a high card on a low prize.
+  if (prize.rank <= 5) {
+    const lowCards = myRanks.filter(r=>r <= 5);
+    if (lowCards.length) return unplayed.find(c=>c.rank === lowCards[0]);
+    return unplayed.find(c=>c.rank === myRanks[0]);
+  }
+
+  const keepsDriver = (cardRank) => {
+    const after = myRanks.filter(r=>r !== cardRank);
+    const newHighest = after.length ? after[after.length-1] : 0;
+    return newHighest > opHighest;
+  };
+  const lowestSixPlus = () => {
+    const sixPlus = myRanks.filter(r=>r >= 6);
+    return sixPlus.length ? sixPlus[0] : myRanks[0];
+  };
+
+  let contest;
+  if (late) {
+    // Toward the end: capture all the big ones; if none remain, contest everything.
+    contest = isBig || bigRemaining === 0;
+  } else if (isBig) {
+    // Early big prize: randomize whether to capture now or maintain the driver seat.
+    let p = 0.30 - 0.15 * passiveFactor;
+    if (!isDriver) p += 0.20;
+    if (bigRemaining <= 2) p += 0.15;
+    if (share > 0.25) p += 0.10;
+    p = Math.max(0.10, Math.min(0.90, p));
+    contest = rng() < p;
+  } else {
+    // 6-10: same framework, lower early chance; more passive as high points remain.
+    let p = 0.15 - 0.10 * passiveFactor;
+    if (!isDriver) p += 0.15;
+    if (share > 0.20) p += 0.10;
+    p = Math.max(0.05, Math.min(0.90, p));
+    contest = rng() < p;
+  }
+
+  if (contest) {
+    const beaters = myRanks.filter(r=>r > prize.rank);
+    let chosen = null;
+    if (isDriver) {
+      // Spend only if we keep the driver seat.
+      for (const b of beaters) {
+        if (keepsDriver(b)) { chosen = b; break; }
+      }
+    } else {
+      // Not driver: use middle cards freely to win points.
+      if (beaters.length) chosen = beaters[0];
+    }
+    if (chosen !== null) return unplayed.find(c=>c.rank === chosen);
+    // Tie if it doesn't cost the driver seat (or if not driver, any tie).
+    if (myRanks.includes(prize.rank) && (!isDriver || keepsDriver(prize.rank))) {
+      return unplayed.find(c=>c.rank === prize.rank);
+    }
+    // Concede: play lowest 6+ (never A-5 on a 6+ prize).
+    return unplayed.find(c=>c.rank === lowestSixPlus());
+  }
+  // Passive: play lowest 6+ (never A-5 on a 6+ prize).
+  return unplayed.find(c=>c.rank === lowestSixPlus());
+}
+
+function markCardPlayed(hand, card, result){
+  for(let c of hand){
+    if(!c.played && c.rank===card.rank && c.suit===card.suit){
+      c.played = true;
+      c.result = result;
+      return c;
+    }
+  }
+}
+
+function resolvePendingTies(winner){
+  for(let e of state.pendingTieEntries){
+    if(winner === 'me'){
+      e.yourCard.result = 'won';
+      e.cpuCard.result = 'lost';
+    } else if(winner === 'cpu'){
+      e.yourCard.result = 'lost';
+      e.cpuCard.result = 'won';
+    }
+  }
+  state.pendingTieEntries = [];
+}
+
+function applyRound(prize, yourCard, cpuCard){
+  const labels = state.engineMode
+    ? { you: 'This Engine', cpu: 'Brother Engine' }
+    : { you: 'You', cpu: 'The Driver' };
+
+  const isFinal = state.remainingPrizes.length === 0;
+  const carriedValue = state.carryover;
+  const totalValue = cardValue(prize.rank) + carriedValue;
+
+  let result;
+  let roundWinner = null;
+
+  if(yourCard.rank > cpuCard.rank){
+    state.scoreYou += totalValue;
+    result = 'won';
+    roundWinner = 'me';
+    log(`${labels.you} win ${cardStr(prize.rank,prize.suit)} worth ${totalValue} (${cardStr(yourCard.rank,YOUR_SUIT)} vs ${cardStr(cpuCard.rank,CPU_SUIT)}).`, 'win-me');
+    state.carryover = 0;
+  } else if(cpuCard.rank > yourCard.rank){
+    state.scoreCpu += totalValue;
+    result = 'lost';
+    roundWinner = 'cpu';
+    log(`${labels.cpu} win ${cardStr(prize.rank,prize.suit)} worth ${totalValue} (${cardStr(cpuCard.rank,CPU_SUIT)} vs ${cardStr(yourCard.rank,YOUR_SUIT)}).`, 'win-cpu');
+    state.carryover = 0;
+  } else {
+    if(isFinal){
+      log(`Tie on final round — ${cardStr(prize.rank,prize.suit)} worth ${totalValue} discarded.`, 'tie');
+      state.carryover = 0;
+      result = 'tie';
+      roundWinner = null;
+    } else {
+      state.carryover = totalValue;
+      log(`Tie — ${cardStr(prize.rank,prize.suit)} worth ${totalValue} carried over.`, 'tie carry');
+      result = 'tie';
+      roundWinner = null;
+      state.pendingTieEntries.push({yourCard, cpuCard});
+    }
+  }
+
+  if(roundWinner && state.pendingTieEntries.length > 0){
+    resolvePendingTies(roundWinner);
+    log(`Carryover resolved — tied cards updated (${roundWinner === 'me' ? labels.you : labels.cpu} won the jackpot).`);
+  }
+
+  markCardPlayed(state.handYou, yourCard, result);
+  const cpuResult = result === 'won' ? 'lost' : (result === 'lost' ? 'won' : 'tie');
+  markCardPlayed(state.handCpu, cpuCard, cpuResult);
+
+  prize.status = 'played';
+  prize.result = result;
+
+  const roundNumber = state.round + 1;
+  state.results.push({
+    round: roundNumber,
+    prize: {rank: prize.rank, suit: prize.suit},
+    yourCard: {rank: yourCard.rank, suit: yourCard.suit},
+    cpuCard: {rank: cpuCard.rank, suit: cpuCard.suit},
+    result,
+    totalValue,
+  });
+
+  state.lastResult = {
+    round: roundNumber,
+    prize: {rank: prize.rank, suit: prize.suit},
+    yourCard: {rank: yourCard.rank, suit: yourCard.suit},
+    cpuCard: {rank: cpuCard.rank, suit: cpuCard.suit},
+    result,
+    totalValue,
+    youLabel: labels.you,
+    cpuLabel: labels.cpu,
+  };
+
+  state.round++;
+  return { finished: state.remainingPrizes.length === 0, result, totalValue };
+}
+
+function playRound(){
+  if(state.finished) return;
+
+  let prize, yourCard, cpuCard;
+
+  if(state.engineMode){
+    if(state.enginePhase !== 'brother') return;
+    if(state.brotherIndex === null || !state.engineCard || !state.currentPrize) return;
+    prize = state.currentPrize;
+    yourCard = state.handYou[state.brotherIndex];
+    cpuCard = state.engineCard;
+  } else {
+    if(!state.currentPrize || selectedIndex === null) return;
+    prize = state.currentPrize;
+    yourCard = state.handYou[selectedIndex];
+    selectedIndex = null;
+    cpuCard = driverBid(prize);
+  }
+
+  const res = applyRound(prize, yourCard, cpuCard);
+  state.finished = res.finished;
+
+  if(state.engineMode){
+    state.engineCard = null;
+    state.brotherIndex = null;
+    state.currentPrize = null;
+    state.selectedPrize = null;
+    state.enginePhase = 'select';
+  } else if(!res.finished){
+    setCurrentPrize();
+  }
+
+  render();
+  if(res.finished) setTimeout(showResult, 600);
+}
+
+function renderHistory(){
+  const body = document.getElementById('historyBody');
+  body.innerHTML = '';
+  state.results.forEach((r, idx)=>{
+    const tr = document.createElement('tr');
+    const resClass = r.result === 'won' ? 'res-won' : (r.result === 'lost' ? 'res-lost' : 'res-tie');
+    tr.innerHTML = `
+      <td>${idx+1}</td>
+      <td>${cardStr(r.prize.rank, r.prize.suit)}</td>
+      <td>${cardStr(r.yourCard.rank, r.yourCard.suit)}</td>
+      <td>${cardStr(r.cpuCard.rank, r.cpuCard.suit)}</td>
+      <td class="${resClass}">${r.result.toUpperCase()}</td>
+      <td>${r.totalValue}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+function showResult(){
+  const title = document.getElementById('modalTitle');
+  const body = document.getElementById('modalBody');
+  const chip = document.getElementById('modalChip');
+  const overlay = document.getElementById('overlay');
+
+  if(state.scoreYou > state.scoreCpu){
+    title.textContent = 'You Win!';
+    body.textContent = `You scored ${state.scoreYou}, The Driver scored ${state.scoreCpu}.`;
+    chip.textContent = `You: ${state.scoreYou} — Driver: ${state.scoreCpu}`;
+  } else if(state.scoreCpu > state.scoreYou){
+    title.textContent = 'The Driver Wins';
+    body.textContent = `Driver scored ${state.scoreCpu}, you scored ${state.scoreYou}.`;
+    chip.textContent = `Driver: ${state.scoreCpu} — You: ${state.scoreYou}`;
+  } else {
+    title.textContent = 'Tie Game';
+    body.textContent = `Both scored ${state.scoreYou}.`;
+    chip.textContent = `Draw: ${state.scoreYou} each`;
+  }
+  overlay.classList.remove('hidden');
+}
+
+function showResult(){
+  const title = document.getElementById('modalTitle');
+  const body = document.getElementById('modalBody');
+  const chip = document.getElementById('modalChip');
+  const overlay = document.getElementById('overlay');
+
+  const youLabel = state.engineMode ? 'This Engine' : 'You';
+  const cpuLabel = state.engineMode ? 'Brother Engine' : 'The Driver';
+
+  if(state.scoreYou > state.scoreCpu){
+    title.textContent = `${youLabel} Win!`;
+    body.textContent = `${youLabel} scored ${state.scoreYou}, ${cpuLabel} scored ${state.scoreCpu}.`;
+    chip.textContent = `${youLabel}: ${state.scoreYou} — ${cpuLabel}: ${state.scoreCpu}`;
+  } else if(state.scoreCpu > state.scoreYou){
+    title.textContent = `${cpuLabel} Wins`;
+    body.textContent = `${cpuLabel} scored ${state.scoreCpu}, ${youLabel} scored ${state.scoreYou}.`;
+    chip.textContent = `${cpuLabel}: ${state.scoreCpu} — ${youLabel}: ${state.scoreYou}`;
+  } else {
+    title.textContent = 'Tie Game';
+    body.textContent = `Both scored ${state.scoreYou}.`;
+    chip.textContent = `Draw: ${state.scoreYou} each`;
+  }
+  overlay.classList.remove('hidden');
+}
+
+document.getElementById('btnNewGame').onclick = newGame;
+document.getElementById('btnPlayAgain').onclick = ()=>{ overlay.classList.add('hidden'); newGame(); };
+document.getElementById('engineMode').onchange = (e)=>{
+  state.engineMode = e.target.checked;
+  if(state.engineMode){
+    if(state.currentPrize && state.currentPrize.status !== 'played'){
+      state.remainingPrizes.push(state.currentPrize);
+    }
+    state.currentPrize = null;
+    state.selectedPrize = null;
+    state.engineCard = null;
+    state.brotherIndex = null;
+    state.enginePhase = 'select';
+  } else {
+    state.selectedPrize = null;
+    state.engineCard = null;
+    state.brotherIndex = null;
+    state.enginePhase = 'select';
+  }
+  setCurrentPrize();
+  render();
+};
+document.getElementById('btnSubmit').onclick = ()=>{
+  if(!state.engineMode || state.finished) return;
+  if(state.enginePhase === 'select') submitPrize();
+};
+
+newGame();
+</script>
+
+</body>
+</html>
